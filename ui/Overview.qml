@@ -1,0 +1,539 @@
+import QtQuick
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+import "../lib/OverviewModel.js" as Model
+
+// One display's overview.
+PanelWindow {
+  id: view
+
+  property var service
+
+  readonly property var config: service.config
+  readonly property var strings: service.translations
+  readonly property string name: screen ? screen.name : ""
+  readonly property bool focused: !!Hyprland.focusedMonitor && Hyprland.focusedMonitor.name === name
+  readonly property bool hasCorner: Model.cornerScreens(Quickshell.screens, config.monitor).indexOf(screen) >= 0
+  readonly property int radius: config.radius < 0 ? Style.cornerRadius : Style.space(config.radius)
+  readonly property bool showSettings: service.settingsScreen === name
+  readonly property int panelWidth: Style.space(340)
+
+  readonly property bool motion: !config.reducedMotion && Style.duration(1000) > 0
+  function ms(duration) { return motion ? Style.duration(duration) : 0 }
+
+  readonly property var all: service.windows.filter(function(w) { return w.monitor === view.name })
+  readonly property var mine: service.shown.filter(function(w) { return w.monitor === view.name })
+  readonly property string recent: Model.previous(all)
+  readonly property bool dense: mine.length > 16
+  // The one to return to stands a little taller, unless space is short.
+  readonly property var groups: Model.group(mine.map(function(w) {
+    return Object.assign({ weight: !view.dense && w.address === view.recent ? 1.12 : 1 }, w)
+  }))
+  readonly property var arranged: Model.layout(groups, stage.width, stage.height, {
+    gap: Style.space(dense ? 14 : 22), spacing: Style.space(dense ? 32 : 64), footer: Style.space(dense ? 64 : 92),
+    minTile: Style.space(120), minGroup: Style.space(dense ? 120 : 180), maxTile: height * service.cardSize
+  })
+  readonly property var tileMap: keyed(arranged.tiles)
+  readonly property var groupMap: keyed(arranged.groups)
+
+  property string selected: ""
+  // Set once the person has moved the selection, which is then left alone.
+  property bool touched: false
+  readonly property string dragged: service.dragged ? service.dragged.address : ""
+  // Keyboard focus stays put during a drag, so crossing displays cannot upset it.
+  property bool holdsKeys: false
+  Binding on holdsKeys {
+    when: !view.service.dragged
+    value: view.service.settingsScreen ? view.showSettings : view.focused
+    restoreMode: Binding.RestoreNone
+  }
+
+  readonly property real originX: screen ? screen.x : 0
+  readonly property real originY: screen ? screen.y : 0
+  function holds(point) {
+    return point.x >= originX && point.x < originX + width && point.y >= originY && point.y < originY + height
+  }
+  function targetAt(point) { return strip.targetAt(Qt.point(point.x - originX, point.y - originY)) }
+  function current() {
+    var monitor = Hyprland.monitorFor(screen)
+    var id = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+    return id >= 1 ? { workspace: id, monitor: name } : null
+  }
+
+  // Nothing is drawn until the still of the desktop is taken, so that it does
+  // not picture the overview itself.
+  property bool late: false
+  readonly property bool ready: still.hasContent || late
+  // Cards glide only after they first appear, not into place from nowhere.
+  property bool settled: false
+
+  // One slow cycle shared by every card; each takes it at its own point.
+  property real drift: 0
+  NumberAnimation on drift {
+    running: view.motion && view.config.float
+    loops: Animation.Infinite
+    from: 0
+    to: 2 * Math.PI
+    duration: 6000
+  }
+
+  function keyed(list) {
+    var map = ({})
+    list.forEach(function(item) { map[item.key] = item })
+    return map
+  }
+
+  // Delegates follow these models, so that a card lives on and moves rather
+  // than being made again whenever the layout changes.
+  ListModel { id: tileKeys }
+  ListModel { id: groupKeys }
+
+  function sync(model, items) {
+    var keys = items.map(function(item) { return item.key })
+    for (var i = model.count - 1; i >= 0; i--)
+      if (keys.indexOf(model.get(i).key) < 0) model.remove(i)
+    for (var k = 0; k < keys.length; k++) {
+      var at = -1
+      for (var j = k; j < model.count; j++) if (model.get(j).key === keys[k]) { at = j; break }
+      if (at < 0) model.insert(k, { key: keys[k] })
+      else if (at !== k) model.move(at, k, 1)
+    }
+  }
+
+  function refresh() {
+    sync(tileKeys, arranged.tiles)
+    sync(groupKeys, arranged.groups)
+    // Asked of the layout itself: `tileMap` may not have caught up yet.
+    if (!touched && !service.query) selected = focused && has(recent) ? recent : ""
+    else if (!has(selected)) selectFirst()
+  }
+  function has(key) { return arranged.tiles.some(function(tile) { return tile.key === key }) }
+  function selectFirst() { selected = service.query && arranged.tiles.length ? arranged.tiles[0].key : "" }
+  onArrangedChanged: refresh()
+  Component.onCompleted: {
+    refresh()
+    service.views = service.views.concat([view])
+  }
+  Component.onDestruction: service.views = service.views.filter(function(v) { return v !== view })
+
+  Connections {
+    target: view.service
+    // Once the layout for the new words is in place.
+    function onQueryChanged() { Qt.callLater(view.selectFirst) }
+  }
+
+  function indexOfSelected() {
+    for (var i = 0; i < arranged.tiles.length; i++) if (arranged.tiles[i].key === selected) return i
+    return -1
+  }
+  function select(index) {
+    if (index < 0 || index >= arranged.tiles.length) return
+    touched = true
+    selected = arranged.tiles[index].key
+  }
+  function mirrored(item) { return Commons.I18n.rightToLeft ? stage.width - item.x - item.width : item.x }
+  function where(window) {
+    var place = window.workspaceName === "special:scratchpad" ? strings.t("scratchpad")
+      : window.origin >= 1 ? strings.t("workspace").arg(Commons.I18n.formatNumber(Model.slot(window.origin))) : ""
+    return window.minimized ? [strings.t("minimized"), place].filter(String).join(" · ") : place
+  }
+
+  color: "transparent"
+  anchors { top: true; bottom: true; left: true; right: true }
+  exclusionMode: ExclusionMode.Ignore
+  WlrLayershell.layer: WlrLayer.Overlay
+  WlrLayershell.keyboardFocus: holdsKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+  WlrLayershell.namespace: "addaui-overview"
+
+  // The corner is left out of this surface's input, so the pointer there still
+  // reaches the hot corner underneath and a second push closes.
+  mask: Region {
+    width: view.width
+    height: view.height
+    Region {
+      intersection: Intersection.Subtract
+      x: view.service.atLeft ? 0 : view.width - view.config.size
+      y: view.service.atTop ? 0 : view.height - view.config.size
+      width: view.hasCorner ? view.config.size : 0
+      height: view.hasCorner ? view.config.size : 0
+    }
+  }
+
+  Timer {
+    interval: 250
+    running: true
+    onTriggered: view.late = true
+  }
+  Timer {
+    interval: 500
+    running: view.ready
+    onTriggered: view.settled = true
+  }
+
+  Item {
+    id: content
+    anchors.fill: parent
+    opacity: view.ready ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: view.ms(180); easing.type: Easing.OutCubic } }
+
+    focus: true
+    Keys.onPressed: function(event) {
+      var service = view.service
+      event.accepted = true
+      if (event.key === Qt.Key_Escape) {
+        if (service.dragged) service.dragged = null
+        else if (service.settingsScreen) service.settingsScreen = ""
+        else if (service.query) service.query = ""
+        else service.close()
+      } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+        view.select(Model.neighbor(view.arranged.tiles, view.indexOfSelected(),
+          event.key === Qt.Key_Left ? -1 : event.key === Qt.Key_Right ? 1 : 0,
+          event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0))
+      } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+        view.select(Model.nextGroup(view.arranged.tiles, view.indexOfSelected(),
+          event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1))
+      } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        var tile = view.tileMap[view.selected]
+        // With no match here, Enter opens the first one on another display.
+        if (tile) service.activate(tile.window)
+        else if (service.query && !view.mine.length && service.shown.length) service.activate(service.shown[0])
+      } else if (service.settingsScreen) {
+        event.accepted = false
+      } else if (event.key === Qt.Key_Backspace) {
+        service.query = event.modifiers & Qt.ControlModifier ? "" : service.query.slice(0, -1)
+      } else if (event.text && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127
+          && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
+        if ((service.query || event.text !== " ") && service.query.length < 80) service.query += event.text
+      } else event.accepted = false
+    }
+
+    // The desktop as it was, frosted: shrunk, blurred, and stretched back, which
+    // gives a far wider and smoother blur than blurring at full size.
+    Rectangle { anchors.fill: parent; color: Commons.Color.background }
+    ScreencopyView {
+      id: still
+      anchors.fill: parent
+      captureSource: view.screen
+      paintCursor: false
+      visible: false
+    }
+    Item {
+      id: frost
+      readonly property real shrink: 1 + 5 * view.config.blur
+      visible: still.hasContent
+      width: Math.ceil(content.width / shrink)
+      height: Math.ceil(content.height / shrink)
+      transform: Scale { xScale: content.width / Math.max(1, frost.width); yScale: content.height / Math.max(1, frost.height) }
+      layer.enabled: true
+      layer.smooth: true
+      layer.effect: MultiEffect {
+        autoPaddingEnabled: false
+        blurEnabled: view.config.blur > 0
+        blur: view.config.blur
+        blurMax: 48
+        saturation: 0.25
+        brightness: view.config.brightness
+      }
+
+      ShaderEffectSource {
+        anchors.fill: parent
+        sourceItem: still
+        smooth: true
+        mipmap: true
+      }
+    }
+    Rectangle { anchors.fill: parent; color: Util.alpha(Commons.Color.background, view.config.dim) }
+    // Darker towards the top and bottom, which draws the eye to the middle.
+    Rectangle {
+      anchors.fill: parent
+      gradient: Gradient {
+        GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.35) }
+        GradientStop { position: 0.3; color: "transparent" }
+        GradientStop { position: 0.7; color: "transparent" }
+        GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.45) }
+      }
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      onClicked: {
+        if (view.service.settingsScreen) view.service.settingsScreen = ""
+        else view.service.close()
+      }
+    }
+
+    // What is typed, or an invitation to type.
+    Rectangle {
+      anchors { top: parent.top; topMargin: Style.space(44); horizontalCenter: stage.horizontalCenter }
+      width: Math.min(stage.width, Style.space(440))
+      height: Style.space(46)
+      radius: Math.min(height / 2, view.radius * 2)
+      color: Util.alpha(Commons.Color.background, view.service.query ? 0.85 : 0.55)
+      border.width: view.service.query ? 2 : 1
+      border.color: view.service.query ? Commons.Color.accent : Util.alpha(Commons.Color.foreground, 0.2)
+
+      Row {
+        anchors.centerIn: parent
+        spacing: Style.space(10)
+
+        Text {
+          textFormat: Text.PlainText
+          text: "󰍉"
+          color: Util.alpha(Commons.Color.foreground, 0.7)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.heading
+        }
+        Text {
+          width: Math.min(implicitWidth, Style.space(360))
+          elide: Text.ElideLeft
+          textFormat: Text.PlainText
+          text: view.service.query
+            ? view.service.query
+            : view.strings.tn("search.hint", view.service.windows.length).arg(Commons.I18n.formatNumber(view.service.windows.length))
+          color: Util.alpha(Commons.Color.foreground, view.service.query ? 1 : 0.6)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.heading
+        }
+      }
+    }
+
+    Item {
+      id: stage
+      anchors.fill: parent
+      anchors.margins: Style.space(72)
+      anchors.topMargin: Style.space(130)
+      anchors.bottomMargin: strip.shown ? strip.height + Style.space(56) : Style.space(72)
+      // The settings card takes a side of the screen while it is open.
+      anchors.rightMargin: Style.space(72) + (view.showSettings && !Commons.I18n.rightToLeft ? view.panelWidth : 0)
+      anchors.leftMargin: Style.space(72) + (view.showSettings && Commons.I18n.rightToLeft ? view.panelWidth : 0)
+      scale: view.ready ? 1 : 0.97
+      Behavior on scale {
+        NumberAnimation { duration: view.ms(180); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      }
+
+      Text {
+        anchors.centerIn: parent
+        visible: view.mine.length === 0 && !view.service.dragged
+        textFormat: Text.PlainText
+        text: {
+          if (!view.service.query) return view.strings.t("empty")
+          var count = view.service.shown.length
+          return count ? view.strings.tn("search.elsewhere", count).arg(Commons.I18n.formatNumber(count)) : view.strings.t("search.none")
+        }
+        color: Commons.Color.foreground
+        font.family: Style.font.family
+        font.pixelSize: Style.font.display
+      }
+
+      // Each app's name and how many windows it has, under them.
+      Repeater {
+        model: groupKeys
+
+        Item {
+          id: label
+          required property string key
+          readonly property var current: view.groupMap[key]
+          property var info: null
+          onCurrentChanged: if (current) info = current
+          Component.onCompleted: info = current || null
+
+          visible: !!info
+          x: info ? view.mirrored(info) : 0
+          y: info ? info.y + info.height - height : 0
+          width: info ? info.width : 0
+          height: Style.space(36)
+          Behavior on x { enabled: view.settled; NumberAnimation { duration: view.ms(220); easing.type: Easing.OutCubic } }
+          Behavior on y { enabled: view.settled; NumberAnimation { duration: view.ms(220); easing.type: Easing.OutCubic } }
+
+          Rectangle {
+            anchors.centerIn: parent
+            width: row.width + Style.space(28)
+            height: parent.height
+            radius: Math.min(height / 2, view.radius * 1.5)
+            color: Util.alpha(Commons.Color.background, 0.7)
+            border.width: 1
+            border.color: Util.alpha(Commons.Color.foreground, 0.12)
+          }
+          Row {
+            id: row
+            anchors.centerIn: parent
+            spacing: Style.space(8)
+
+            Image {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(24)
+              height: width
+              sourceSize: Qt.size(width * 2, height * 2)
+              source: label.info ? label.info.group.icon : ""
+              asynchronous: true
+            }
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(0, Math.min(implicitWidth, label.width - Style.space(84)))
+              elide: Text.ElideRight
+              textFormat: Text.PlainText
+              text: label.info ? label.info.group.name : ""
+              color: Commons.Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.title
+              font.bold: true
+            }
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              visible: !!label.info && label.info.group.windows.length > 1
+              textFormat: Text.PlainText
+              text: label.info ? Commons.I18n.formatNumber(label.info.group.windows.length) : ""
+              color: Commons.Color.accent
+              font.family: Style.font.family
+              font.pixelSize: Style.font.title
+              font.bold: true
+            }
+          }
+        }
+      }
+
+      Repeater {
+        model: tileKeys
+
+        WindowCard {
+          view: view_
+        }
+      }
+    }
+
+    // The title and place of the window being looked at, after a moment.
+    Rectangle {
+      id: tip
+      readonly property var tile: view.touched && !view.service.dragged ? view.tileMap[view.selected] : null
+      property bool due: false
+      Connections {
+        target: view
+        function onSelectedChanged() { tip.due = false; pause.restart() }
+        function onTouchedChanged() { pause.restart() }
+      }
+      Timer { id: pause; interval: 450; onTriggered: tip.due = true }
+
+      visible: !!tile && due
+      readonly property real centre: tile ? stage.x + view.mirrored(tile) + tile.width / 2 : 0
+      x: Math.max(Style.space(12), Math.min(content.width - width - Style.space(12), centre - width / 2))
+      y: tile ? Math.max(Style.space(100), stage.y + tile.y - height - Style.space(26)) : 0
+      width: Math.min(Style.space(560), Math.max(title.implicitWidth, place.implicitWidth) + Style.space(32))
+      height: lines.implicitHeight + Style.space(20)
+      radius: view.radius
+      color: Commons.Color.tooltip.background
+      border.width: 1
+      border.color: Util.alpha(Commons.Color.tooltip.text, 0.25)
+
+      Column {
+        id: lines
+        anchors.centerIn: parent
+        width: parent.width - Style.space(32)
+        spacing: Style.space(3)
+
+        Text {
+          id: title
+          width: parent.width
+          horizontalAlignment: Text.AlignHCenter
+          elide: Text.ElideRight
+          textFormat: Text.PlainText
+          text: tip.tile && tip.tile.window.toplevel ? String(tip.tile.window.toplevel.title) : ""
+          color: Commons.Color.tooltip.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.title
+        }
+        Text {
+          id: place
+          width: parent.width
+          horizontalAlignment: Text.AlignHCenter
+          textFormat: Text.PlainText
+          text: tip.tile ? view.where(tip.tile.window) : ""
+          color: Util.alpha(Commons.Color.tooltip.text, 0.65)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+      }
+    }
+
+    // The display's workspaces in miniature: click to go to one, or drop a
+    // window on it. It shows during a drag even when otherwise turned off.
+    WorkspaceStrip {
+      id: strip
+      view: view_
+      shown: view.config.strip || !!view.service.dragged
+      anchors { bottom: parent.bottom; bottomMargin: Style.space(24); horizontalCenter: stage.horizontalCenter }
+    }
+
+    // The dragged window, drawn by whichever display the pointer is on.
+    Item {
+      readonly property var window: view.service.dragged
+      // Over a workspace it shrinks and rides above the pointer, so the one
+      // being aimed at stays in sight.
+      readonly property bool aiming: !!window && !!view.targetAt(view.service.dragAt)
+      visible: !!window && view.holds(view.service.dragAt)
+      width: Style.space(aiming ? 110 : 260)
+      height: window ? width / window.aspect : 0
+      x: view.service.dragAt.x - view.originX - width / 2
+      y: view.service.dragAt.y - view.originY - (aiming ? height + Style.space(24) : height / 2)
+      opacity: 0.92
+      Behavior on width { NumberAnimation { duration: view.ms(120); easing.type: Easing.OutCubic } }
+
+      RectangularShadow { anchors.fill: parent; radius: view.radius; blur: Style.space(40); color: Qt.rgba(0, 0, 0, 0.6) }
+      Rectangle { anchors.fill: parent; radius: view.radius; color: Commons.Color.background }
+      ScreencopyView {
+        anchors.centerIn: parent
+        constraintSize: Qt.size(parent.width - 4, parent.height - 4)
+        captureSource: parent.window ? parent.window.toplevel : null
+        live: true
+      }
+      Rectangle {
+        anchors.fill: parent
+        radius: view.radius
+        color: "transparent"
+        border.width: 2
+        border.color: Commons.Color.accent
+      }
+      Image {
+        anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.bottom }
+        width: Style.space(32)
+        height: width
+        sourceSize: Qt.size(width * 2, height * 2)
+        source: parent.window ? parent.window.icon : ""
+      }
+    }
+
+    Button {
+      visible: !view.showSettings && !view.service.dragged
+      anchors { bottom: parent.bottom; right: parent.right; margins: Style.space(24) }
+      iconText: "󰒓"
+      iconSize: Style.font.display
+      tooltipText: view.strings.t("settings.title")
+      bordered: true
+      onClicked: view.service.openSettings(view.name)
+    }
+
+    Loader {
+      active: view.showSettings
+      width: view.panelWidth
+      height: item ? Math.min(item.implicitHeight, parent.height - Style.space(48)) : 0
+      anchors.verticalCenter: parent.verticalCenter
+      x: Commons.I18n.rightToLeft ? Style.space(24) : parent.width - width - Style.space(24)
+      sourceComponent: SettingsPanel {
+        radius: view.radius
+        config: view.service.config
+        strings: view.strings
+        onChanged: function(key, value, save) { view.service.change(key, value, save) }
+        onReset: view.service.resetSettings()
+        onClosed: view.service.settingsScreen = ""
+      }
+    }
+  }
+
+  // Inside WindowCard, `view` names its own property, so it is handed this.
+  readonly property var view_: view
+  readonly property Item contentItem_: content
+}
