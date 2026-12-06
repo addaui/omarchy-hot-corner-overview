@@ -41,6 +41,9 @@ app. Push into the corner again to put it away. An
 - **Instant.** No compositor fade, and the corner is ready again as soon as you
   leave it.
 - **Reduced motion** switch, and no drifting when Omarchy animations are off.
+- **Speaks your language**: English, Spanish (`es-MX`), French, Simplified
+  Chinese (`zh-CN`), Hindi and Arabic, which is laid out right to left. It
+  follows Omarchy's language setting live.
 
 ## Install
 
@@ -129,7 +132,7 @@ They are saved in this plugin's entry under `plugins` in
 | `radius`        | `-1`         | Corner rounding in pixels, 0 to 32; -1 follows the theme                |
 | `strip`         | `true`       | Whether the workspace strip is always shown (it still appears when you drag) |
 | `belowBar`      | `true`       | Leaves the bar visible, except over a fullscreen window                  |
-| `stripGap`      | `40`         | Pixels between the workspace strip and the screen edge, or the dock when one is out, 0 to 300 |
+| `stripGap`      | `40`         | Pixels between the workspace strip and the screen edge, or the dock when one is out, 0 to 300. A dock that only appears at the pointer is not counted; raise this if it covers the strip |
 | `blur`          | `true`       | Whether Hyprland blurs what is behind the overview                       |
 | `hideWindows`   | `false`      | With `blur`, shows the wallpaper alone rather than the windows on screen |
 | `hyprBlur`      | `false`      | Set when you agree to the plugin turning Hyprland blur on; turning `blur` off clears it |
@@ -177,14 +180,9 @@ and `hyprctl eval`, to change Hyprland, for three things:
 ## Known limitations
 
 - Lists windows, not the tabs inside them.
-- English only. Translations are welcome as `i18n/<language>.json`.
-- The workspace strip shows each display's own numbered workspaces; scratchpad
-  and minimized windows appear as cards only.
-- The blur needs Hyprland blur on (see above), and its strength is Hyprland's.
-- A dock that is set to hide until the pointer reaches its edge is not
-  accounted for; the strip may sit behind it for a moment while it is out.
-- Tested with a dark theme on two NVIDIA-driven displays. Reports from light
-  themes, single displays, other GPUs and display scaling are welcome.
+- Other languages fall back to English. Translations are welcome as
+  `i18n/<language>.json`, named by Omarchy's language code (the `tests/` check
+  that a catalog has every string and the plural forms its language needs).
 
 ## Development
 

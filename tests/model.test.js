@@ -127,3 +127,25 @@ test("a weighted window stands taller and lines stay even", () => {
   assert.strictEqual(rows.size, 2)
   assert.strictEqual(tiles.filter(t => t.y < 400).length, 2)
 })
+
+// Every language ships every string, with the placeholders and plural forms
+// its language needs (Omarchy's CLDR rules for these codes).
+test("each translation is complete", () => {
+  const dir = path.join(__dirname, "..", "i18n")
+  const forms = { "es-MX": ["one", "many", "other"], fr: ["one", "many", "other"], "zh-CN": ["other"], hi: ["one", "other"], ar: ["zero", "one", "two", "few", "many", "other"] }
+  const english = JSON.parse(fs.readFileSync(path.join(dir, "en.json"), "utf8"))
+  const holes = text => (String(text).match(/%\d/g) || []).sort().join("")
+  for (const [code, need] of Object.entries(forms)) {
+    const catalog = JSON.parse(fs.readFileSync(path.join(dir, code + ".json"), "utf8"))
+    assert.deepStrictEqual(Object.keys(catalog).sort(), Object.keys(english).sort(), code + " keys")
+    for (const [key, value] of Object.entries(english)) {
+      const mine = catalog[key]
+      if (typeof value === "string") {
+        assert.strictEqual(typeof mine, "string", code + " " + key)
+        assert.strictEqual(holes(mine), holes(value), code + " " + key + " placeholders")
+      } else {
+        assert.deepStrictEqual(Object.keys(mine).sort(), [...need].sort(), code + " " + key + " forms")
+      }
+    }
+  }
+})

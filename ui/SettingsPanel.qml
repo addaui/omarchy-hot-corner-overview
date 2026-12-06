@@ -20,6 +20,8 @@ Rectangle {
   signal closed()
 
   implicitHeight: column.implicitHeight + Style.space(40)
+  LayoutMirroring.enabled: Commons.I18n.rightToLeft
+  LayoutMirroring.childrenInherit: true
   color: Commons.Color.popups.background
   border.width: 1
   border.color: Util.alpha(Commons.Color.popups.text, 0.14)

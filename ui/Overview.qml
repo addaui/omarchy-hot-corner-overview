@@ -276,6 +276,7 @@ PanelWindow {
         Row {
           anchors.centerIn: parent
           spacing: Style.space(10)
+          LayoutMirroring.enabled: Commons.I18n.rightToLeft
 
           Text {
             textFormat: Text.PlainText
@@ -359,6 +360,7 @@ PanelWindow {
               id: row
               anchors.centerIn: parent
               spacing: Style.space(8)
+              LayoutMirroring.enabled: Commons.I18n.rightToLeft
 
               Image {
                 anchors.verticalCenter: parent.verticalCenter
@@ -467,6 +469,7 @@ PanelWindow {
       Button {
         visible: !view.showSettings && !view.service.dragged && !view.service.carried
         anchors { bottom: parent.bottom; right: parent.right; margins: Style.space(24) }
+        LayoutMirroring.enabled: Commons.I18n.rightToLeft
         iconText: "󰒓"
         iconSize: Style.font.display
         tooltipText: view.strings.t("settings.title")
@@ -530,6 +533,7 @@ PanelWindow {
         }
         Row {
           spacing: Style.space(10)
+          LayoutMirroring.enabled: Commons.I18n.rightToLeft
           Button {
             text: view.strings.t("blur.yes")
             selected: true

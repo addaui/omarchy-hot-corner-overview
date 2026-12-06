@@ -41,6 +41,7 @@ Row {
 
   visible: shown
   spacing: Style.space(14)
+  LayoutMirroring.enabled: Commons.I18n.rightToLeft
 
   Repeater {
     id: repeater

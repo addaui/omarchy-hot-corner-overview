@@ -181,6 +181,8 @@ Item {
         : tile.window.workspaceName.replace("special:", "")
       visible: !!tile.window
       anchors { left: parent.left; bottom: parent.bottom; margins: Style.space(8) }
+      LayoutMirroring.enabled: Commons.I18n.rightToLeft
+      LayoutMirroring.childrenInherit: true
       width: chip.width + Style.space(14)
       height: chip.height + Style.space(8)
       radius: Math.min(height / 2, tile.view.radius)
