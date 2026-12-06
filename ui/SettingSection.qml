@@ -9,7 +9,7 @@ Column {
 
   property string title: ""
 
-  spacing: Style.space(12)
+  spacing: Style.space(8)
 
   Rectangle {
     width: parent.width

@@ -13,7 +13,7 @@
   "settings.fullscreen": "Over fullscreen apps",
   "settings.float": "Floating motion",
   "settings.cardSize": "Card size",
-  "settings.blur": "Blur intensity",
+  "settings.blur": "Blur",
   "settings.brightness": "Brightness",
   "settings.dim": "Theme tint",
   "settings.reset": "Reset to defaults",
@@ -44,5 +44,11 @@
   "section.corner": "Hot corner",
   "section.windows": "Windows",
   "section.background": "Background",
-  "section.motion": "Motion"
+  "section.motion": "Motion",
+  "settings.belowBar": "Keep the bar visible",
+  "settings.hideWindows": "Hide windows",
+  "drop.workspace": "Move workspace %1 here",
+  "settings.advanced": "Advanced",
+  "section.look": "Look",
+  "settings.basic": "Basic"
 }

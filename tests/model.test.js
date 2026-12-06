@@ -10,7 +10,7 @@ const metrics = { gap: 18, spacing: 56, footer: 52, minTile: 120, minGroup: 160,
 const win = (appId, address, workspaceId = 1) => ({ appId, name: appId, icon: "", address, workspaceId, aspect: 1.6 })
 
 test("settings fall back on missing or bad values", () => {
-  const defaults = { monitor: "", corner: "top-left", delay: 120, size: 4, fullscreen: false, float: true, reducedMotion: false, action: "focus", cardSize: 0.42, radius: -1, strip: true, blur: 1, brightness: 0, dim: 0.35 }
+  const defaults = { monitor: "", corner: "top-left", delay: 120, size: 4, fullscreen: false, float: true, reducedMotion: false, action: "focus", cardSize: 0.42, radius: -1, strip: true, belowBar: true, hideWindows: false, blur: true, brightness: 0, dim: 0.35 }
   assert.deepStrictEqual(Model.settings("not json", "x"), defaults)
   assert.deepStrictEqual(Model.settings('{"plugins":[{"id":"x","corner":"middle","delay":"1"}]}', "x"), defaults)
   assert.strictEqual(Model.settings('{"plugins":[{"id":"x","corner":"bottom-right","delay":99999}]}', "x").delay, 2000)
@@ -27,9 +27,14 @@ test("a corner can name one display", () => {
 })
 
 test("saved settings read back the same", () => {
-  const config = { monitor: "DP-3", corner: "bottom-left", delay: 300, size: 8, fullscreen: true, float: false, reducedMotion: true, action: "maximize", cardSize: 0.5, radius: 20, strip: false, blur: 0.6, brightness: -0.2, dim: 0.1 }
+  const config = { monitor: "DP-3", corner: "bottom-left", delay: 300, size: 8, fullscreen: true, float: false, reducedMotion: true, action: "maximize", cardSize: 0.5, radius: 20, strip: false, belowBar: false, hideWindows: true, blur: false, brightness: -0.2, dim: 0.1 }
   const text = JSON.stringify({ plugins: [{ id: "x", ...Model.entry(config) }] })
   assert.deepStrictEqual(Model.settings(text, "x"), config)
+})
+
+test("a saved blur strength reads as on or off", () => {
+  const blur = value => Model.settings(JSON.stringify({ plugins: [{ id: "x", blur: value }] }), "x").blur
+  assert.deepStrictEqual([blur(0.25), blur(0), blur(false), blur("1")], [true, false, false, true])
 })
 
 test("minimized origin is read from the tag", () => {

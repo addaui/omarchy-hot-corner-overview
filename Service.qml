@@ -59,6 +59,23 @@ Item {
     onLoaded: root.config = Model.settings(text(), "addaui.overview")
   }
 
+  // Hyprland draws the blur, live, from what is really behind the overview, so
+  // nothing is copied. The rule also puts the overview under the bar and stops
+  // the compositor fading it. It matches this plugin's layer only and edits no
+  // file; Hyprland forgets it on a config reload, so it is set again then. It is
+  // named, so setting it again replaces it.
+  readonly property string layerRule: 'hl.layer_rule({ name = "addaui-overview", match = { namespace = "^addaui-overview$" }, '
+    + 'no_anim = true, animation = "none", order = 1, ignore_alpha = 0.01, '
+    // "xray" blurs the wallpaper alone, leaving the windows out.
+    + 'blur = ' + (config.blur ? "true" : "false") + ', xray = ' + (config.hideWindows ? "true" : "false") + ' })'
+  function applyLayerRule() { Quickshell.execDetached(["hyprctl", "eval", layerRule]) }
+  onLayerRuleChanged: applyLayerRule()
+  Component.onCompleted: applyLayerRule()
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) { if (event && event.name === "configreloaded") root.applyLayerRule() }
+  }
+
   readonly property bool atTop: config.corner.indexOf("top") === 0
   readonly property bool atLeft: config.corner.indexOf("left") >= 0
 
@@ -69,11 +86,14 @@ Item {
     query = ""
     Hyprland.refreshToplevels()
     Hyprland.refreshWorkspaces()
+    // For the space the bar takes on each display.
+    Hyprland.refreshMonitors()
     opened = true
   }
   function close() {
     opened = false
     dragged = null
+    carried = null
     settingsScreen = ""
   }
   function toggle() { if (opened) close(); else open() }
@@ -114,6 +134,7 @@ Item {
       origin: minimized ? Model.minimizedFrom(info.tags) : (workspace ? workspace.id : 0),
       history: typeof info.focusHistoryID === "number" ? info.focusHistoryID : -1,
       minimized: minimized,
+      fullscreen: info.fullscreen === 2,
       monitor: monitor ? monitor.name : "",
       at: info.at || [0, 0],
       size: size || [0, 0],
@@ -160,6 +181,36 @@ Item {
     dragged = window
   }
 
+  // A workspace being carried to another display, as { workspace, monitor }.
+  property var carried: null
+
+  function carry(cell, x, y) {
+    dragAt = Qt.point(x, y)
+    carried = cell
+  }
+
+  function dropWorkspace() {
+    var cell = carried
+    carried = null
+    if (!cell) return
+    for (var i = 0; i < views.length; i++) {
+      if (!views[i].holds(dragAt)) continue
+      if (views[i].name !== cell.monitor) moveWorkspace(cell.workspace, views[i].name)
+      return
+    }
+  }
+
+  // Omarchy gives each display its own block of workspaces, so after the move
+  // its own reconciling renumbers the workspace into the new display's block and
+  // puts the old display back on one of its own.
+  function moveWorkspace(workspace, monitor) {
+    if (!(workspace >= 1) || !/^[A-Za-z0-9-]+$/.test(monitor)) return
+    Quickshell.execDetached(["hyprctl", "eval",
+      'hl.dispatch(hl.dsp.workspace.move({ workspace = "' + Math.floor(workspace) + '", monitor = "' + monitor + '" })) '
+      + 'if o and o.workspaces and o.workspaces.reconcile then o.workspaces.reconcile() end'])
+    resettle.restart()
+  }
+
   // Onto a workspace in a strip, or onto another display's current one.
   function drop() {
     var window = dragged
@@ -199,8 +250,9 @@ Item {
     id: resettle
     interval: 150
     onTriggered: {
-      Hyprland.refreshToplevels()
+      Hyprland.refreshMonitors()
       Hyprland.refreshWorkspaces()
+      Hyprland.refreshToplevels()
     }
   }
 
@@ -283,10 +335,11 @@ Item {
       }
 
       // Opening or closing the overview can make the compositor report a leave
-      // and an enter at once, so only a pointer that stays away counts.
+      // and an enter at once, so a leave counts only if no enter comes straight
+      // after. Kept far shorter than a hand can go out and back.
       Timer {
         id: rearm
-        interval: 200
+        interval: 30
         onTriggered: {
           dwell.stop()
           root.armed = true

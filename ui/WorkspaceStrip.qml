@@ -6,16 +6,15 @@ import qs.Commons
 import qs.Commons as Commons
 import "../lib/OverviewModel.js" as Model
 
-// Each workspace of a display as it looks: the wallpaper with its windows where
-// they are, so one is known by sight rather than by number.
+// Each workspace of a display as it looks: its windows, live, where they are, so one is known by sight rather than by number.
 Row {
   id: strip
 
   property var view
   property bool shown: true
   readonly property int cellWidth: Style.space(view.service.dragged ? 220 : 176)
-  readonly property real ratio: view.width > 0 ? cellWidth / view.width : 0
-  readonly property int cellHeight: Math.round(view.height * ratio)
+  readonly property real ratio: view.screen && view.screen.width > 0 ? cellWidth / view.screen.width : 0
+  readonly property int cellHeight: view.screen ? Math.round(view.screen.height * ratio) : 0
 
   readonly property var cells: {
     var monitor = Hyprland.monitorFor(view.screen)
@@ -34,7 +33,7 @@ Row {
     if (!visible) return null
     for (var i = 0; i < repeater.count; i++) {
       var cell = repeater.itemAt(i)
-      if (cell && cell.contains(cell.mapFromItem(strip.parent, point.x, point.y)))
+      if (cell && cell.contains(cell.mapFromItem(strip.view.contentItem_, point.x, point.y)))
         return { workspace: cell.modelData.workspace, monitor: view.name }
     }
     return null
@@ -53,7 +52,7 @@ Row {
       readonly property bool hot: {
         var service = strip.view.service
         if (!service.dragged || !strip.view.holds(service.dragAt)) return false
-        return contains(mapFromItem(strip.parent, service.dragAt.x - strip.view.originX, service.dragAt.y - strip.view.originY))
+        return contains(mapFromItem(strip.view.contentItem_, service.dragAt.x - strip.view.originX, service.dragAt.y - strip.view.originY))
       }
       readonly property var windows: strip.view.all.filter(function(w) { return !w.minimized && w.workspaceId === cell.modelData.workspace })
 
@@ -68,24 +67,14 @@ Row {
         color: Commons.Color.background
         clip: true
 
-        Image {
-          anchors.fill: parent
-          visible: !cell.modelData.fresh
-          source: "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/background"
-          sourceSize.width: 440
-          fillMode: Image.PreserveAspectCrop
-          asynchronous: true
-          cache: false
-        }
-
         Repeater {
           model: cell.windows
 
           Rectangle {
             id: mini
             required property var modelData
-            x: (modelData.at[0] - strip.view.originX) * strip.ratio
-            y: (modelData.at[1] - strip.view.originY) * strip.ratio
+            x: (modelData.at[0] - strip.view.screen.x) * strip.ratio
+            y: (modelData.at[1] - strip.view.screen.y) * strip.ratio
             width: Math.max(8, modelData.size[0] * strip.ratio)
             height: Math.max(8, modelData.size[1] * strip.ratio)
             color: Commons.Color.background
@@ -98,7 +87,7 @@ Row {
               anchors.fill: parent
               anchors.margins: 1
               captureSource: mini.modelData.toplevel
-              live: false
+              live: true
             }
             Image {
               anchors.centerIn: parent
@@ -142,12 +131,31 @@ Row {
         font.bold: cell.modelData.active
       }
 
+      // Click to go there, or drag it to another display.
       MouseArea {
         id: pointer
+        property point press
+        property bool moved: false
+        readonly property bool movable: cell.windows.length > 0 && Quickshell.screens.length > 1
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: strip.view.service.goTo(cell.modelData.workspace, strip.view.name)
+        preventStealing: true
+        cursorShape: strip.view.service.carried ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+        onPressed: function(mouse) {
+          moved = false
+          press = mapToItem(strip.view.contentItem_, mouse.x, mouse.y)
+        }
+        onPositionChanged: function(mouse) {
+          if (!pressed || !movable) return
+          var at = mapToItem(strip.view.contentItem_, mouse.x, mouse.y)
+          if (!moved && Math.abs(at.x - press.x) + Math.abs(at.y - press.y) < Style.space(14)) return
+          moved = true
+          strip.view.service.carry({ workspace: cell.modelData.workspace, monitor: strip.view.name },
+            strip.view.originX + at.x, strip.view.originY + at.y)
+        }
+        onReleased: if (moved) strip.view.service.dropWorkspace()
+        onCanceled: strip.view.service.carried = null
+        onClicked: if (!moved) strip.view.service.goTo(cell.modelData.workspace, strip.view.name)
       }
     }
   }

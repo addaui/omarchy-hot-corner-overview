@@ -11,6 +11,8 @@ Rectangle {
 
   property var config
   property var strings
+  // Which tab is open: the everyday settings or the finer ones.
+  property bool advanced: false
 
   // A change to show at once; `save` also writes it to shell.json.
   signal changed(string key, var value, bool save)
@@ -44,7 +46,7 @@ Rectangle {
     Column {
       id: column
       width: parent.width
-      spacing: Style.space(16)
+      spacing: Style.space(12)
 
       Item {
         width: parent.width
@@ -67,8 +69,18 @@ Rectangle {
         }
       }
 
+      ButtonGroup {
+        options: [{ value: "basic", label: root.strings.t("settings.basic") },
+          { value: "advanced", label: root.strings.t("settings.advanced") }]
+        value: root.advanced ? "advanced" : "basic"
+        foreground: Commons.Color.popups.text
+        focusable: false
+        onChanged: function(value) { root.advanced = value === "advanced" }
+      }
+
       SettingSection {
         width: parent.width
+        visible: !root.advanced
         title: root.strings.t("section.corner")
 
         // A dropdown assigns its own value when picked from, so the setting is
@@ -90,35 +102,11 @@ Rectangle {
           onChanged: function(value) { root.changed("corner", value, true) }
           Binding { target: corner; property: "value"; value: root.config.corner }
         }
-
-        SettingSlider {
-          width: parent.width
-          label: root.strings.t("settings.delay")
-          display: root.strings.t("settings.ms").arg(Commons.I18n.formatNumber(Math.round(liveValue)))
-          minimum: 0; maximum: 1000; step: 20; integer: true
-          value: root.config.delay
-          onCommitted: function(value) { root.changed("delay", Math.round(value), true) }
-        }
-
-        SettingSlider {
-          width: parent.width
-          label: root.strings.t("settings.size")
-          display: root.strings.t("settings.px").arg(Commons.I18n.formatNumber(Math.round(liveValue)))
-          minimum: 1; maximum: 40; step: 1; integer: true
-          value: root.config.size
-          onCommitted: function(value) { root.changed("size", Math.round(value), true) }
-        }
-
-        SettingSwitch {
-          width: parent.width
-          label: root.strings.t("settings.fullscreen")
-          checked: root.config.fullscreen
-          onToggled: root.changed("fullscreen", !root.config.fullscreen, true)
-        }
       }
 
       SettingSection {
         width: parent.width
+        visible: !root.advanced
         title: root.strings.t("section.windows")
 
         Dropdown {
@@ -142,6 +130,101 @@ Rectangle {
 
         SettingSwitch {
           width: parent.width
+          label: root.strings.t("settings.belowBar")
+          checked: root.config.belowBar
+          onToggled: root.changed("belowBar", !root.config.belowBar, true)
+        }
+
+        SettingSwitch {
+          width: parent.width
+          label: root.strings.t("settings.strip")
+          checked: root.config.strip
+          onToggled: root.changed("strip", !root.config.strip, true)
+        }
+      }
+
+      SettingSection {
+        width: parent.width
+        visible: !root.advanced
+        title: root.strings.t("section.background")
+
+        SettingSwitch {
+          width: parent.width
+          label: root.strings.t("settings.blur")
+          checked: root.config.blur
+          onToggled: root.changed("blur", !root.config.blur, true)
+        }
+
+        SettingSwitch {
+          width: parent.width
+          visible: root.config.blur
+          label: root.strings.t("settings.hideWindows")
+          checked: root.config.hideWindows
+          onToggled: root.changed("hideWindows", !root.config.hideWindows, true)
+        }
+
+        SettingSlider {
+          width: parent.width
+          label: root.strings.t("settings.dim")
+          display: root.percent(liveValue)
+          minimum: 0; maximum: 1; step: 0.05
+          value: root.config.dim
+          onPreviewed: function(value) { root.changed("dim", value, false) }
+          onCommitted: function(value) { root.changed("dim", value, true) }
+        }
+      }
+
+      SettingSection {
+        width: parent.width
+        visible: !root.advanced
+        title: root.strings.t("section.motion")
+
+        SettingSwitch {
+          width: parent.width
+          label: root.strings.t("settings.reducedMotion")
+          checked: root.config.reducedMotion
+          onToggled: root.changed("reducedMotion", !root.config.reducedMotion, true)
+        }
+      }
+
+      SettingSection {
+        width: parent.width
+        visible: root.advanced
+        title: root.strings.t("section.corner")
+
+        SettingSlider {
+          width: parent.width
+          label: root.strings.t("settings.delay")
+          display: root.strings.t("settings.ms").arg(Commons.I18n.formatNumber(Math.round(liveValue)))
+          minimum: 0; maximum: 2000; step: 20; integer: true
+          value: root.config.delay
+          onCommitted: function(value) { root.changed("delay", Math.round(value), true) }
+        }
+
+        SettingSlider {
+          width: parent.width
+          label: root.strings.t("settings.size")
+          display: root.strings.t("settings.px").arg(Commons.I18n.formatNumber(Math.round(liveValue)))
+          minimum: 1; maximum: 40; step: 1; integer: true
+          value: root.config.size
+          onCommitted: function(value) { root.changed("size", Math.round(value), true) }
+        }
+
+        SettingSwitch {
+          width: parent.width
+          label: root.strings.t("settings.fullscreen")
+          checked: root.config.fullscreen
+          onToggled: root.changed("fullscreen", !root.config.fullscreen, true)
+        }
+      }
+
+      SettingSection {
+        width: parent.width
+        visible: root.advanced
+        title: root.strings.t("section.look")
+
+        SettingSwitch {
+          width: parent.width
           label: root.strings.t("settings.themeCorners")
           checked: root.config.radius < 0
           onToggled: root.changed("radius", root.config.radius < 0 ? 12 : -1, true)
@@ -158,28 +241,6 @@ Rectangle {
           onCommitted: function(value) { root.changed("radius", Math.round(value), true) }
         }
 
-        SettingSwitch {
-          width: parent.width
-          label: root.strings.t("settings.strip")
-          checked: root.config.strip
-          onToggled: root.changed("strip", !root.config.strip, true)
-        }
-      }
-
-      SettingSection {
-        width: parent.width
-        title: root.strings.t("section.background")
-
-        SettingSlider {
-          width: parent.width
-          label: root.strings.t("settings.blur")
-          display: root.percent(liveValue)
-          minimum: 0; maximum: 1; step: 0.05
-          value: root.config.blur
-          onPreviewed: function(value) { root.changed("blur", value, false) }
-          onCommitted: function(value) { root.changed("blur", value, true) }
-        }
-
         SettingSlider {
           width: parent.width
           label: root.strings.t("settings.brightness")
@@ -189,31 +250,14 @@ Rectangle {
           onPreviewed: function(value) { root.changed("brightness", value, false) }
           onCommitted: function(value) { root.changed("brightness", value, true) }
         }
-
-        SettingSlider {
-          width: parent.width
-          label: root.strings.t("settings.dim")
-          display: root.percent(liveValue)
-          minimum: 0; maximum: 1; step: 0.05
-          value: root.config.dim
-          onPreviewed: function(value) { root.changed("dim", value, false) }
-          onCommitted: function(value) { root.changed("dim", value, true) }
-        }
       }
 
       SettingSection {
         width: parent.width
+        visible: root.advanced && !root.config.reducedMotion
         title: root.strings.t("section.motion")
 
         SettingSwitch {
-          width: parent.width
-          label: root.strings.t("settings.reducedMotion")
-          checked: root.config.reducedMotion
-          onToggled: root.changed("reducedMotion", !root.config.reducedMotion, true)
-        }
-
-        SettingSwitch {
-          visible: !root.config.reducedMotion
           width: parent.width
           label: root.strings.t("settings.float")
           checked: root.config.float
