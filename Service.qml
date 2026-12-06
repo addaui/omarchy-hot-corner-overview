@@ -20,6 +20,8 @@ Item {
   // A push fires once; the pointer has to leave the corner to fire again.
   property bool armed: true
   property var config: Model.settings("", "")
+  // How Omarchy's dock is set up, which decides the room it takes.
+  property var dock: Model.dock("")
   // Kept apart from `config` so that changing another setting does not lay the
   // cards out again.
   readonly property real cardSize: config.cardSize
@@ -29,6 +31,12 @@ Item {
   function change(key, value, save) {
     var next = Object.assign({}, config)
     next[key] = value
+    // Blur turned off hands back the Hyprland blur this plugin turned on.
+    if (key === "blur" && !value && next.hyprBlur) {
+      next.hyprBlur = false
+      Quickshell.execDetached(["hyprctl", "eval", blurRule(false)])
+      recheckBlur.restart()
+    }
     config = next
     if (save) persist()
   }
@@ -56,7 +64,11 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.config = Model.settings(text(), "addaui.overview")
+    onLoaded: {
+      root.config = Model.settings(text(), "addaui.overview")
+      root.dock = Model.dock(text())
+      root.applyHyprBlur()
+    }
   }
 
   // Hyprland draws the blur, live, from what is really behind the overview, so
@@ -73,7 +85,37 @@ Item {
   Component.onCompleted: applyLayerRule()
   Connections {
     target: Hyprland
-    function onRawEvent(event) { if (event && event.name === "configreloaded") root.applyLayerRule() }
+    function onRawEvent(event) {
+      if (!event || event.name !== "configreloaded") return
+      root.applyLayerRule()
+      root.applyHyprBlur()
+    }
+  }
+
+  // Hyprland draws the blur, and Omarchy ships with it off. The plugin asks
+  // before turning it on, and only then keeps it on, setting it again whenever
+  // Hyprland reloads its config.
+  property bool hyprBlurOn: true
+  readonly property bool askBlur: opened && config.blur && !config.hyprBlur && !hyprBlurOn
+  function blurRule(on) { return 'hl.config({ decoration = { blur = { enabled = ' + (on ? "true" : "false") + ' } } })' }
+  function applyHyprBlur() {
+    if (config.hyprBlur) Quickshell.execDetached(["hyprctl", "eval", blurRule(true)])
+    recheckBlur.restart()
+  }
+  function allowHyprBlur() {
+    change("hyprBlur", true, true)
+    applyHyprBlur()
+  }
+  function declineHyprBlur() { change("blur", false, true) }
+  Timer { id: recheckBlur; interval: 250; onTriggered: blurCheck.running = true }
+  Process {
+    id: blurCheck
+    command: ["hyprctl", "getoption", "decoration:blur:enabled", "-j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try { root.hyprBlurOn = JSON.parse(text).bool !== false } catch (e) {}
+      }
+    }
   }
 
   readonly property bool atTop: config.corner.indexOf("top") === 0
@@ -88,6 +130,7 @@ Item {
     Hyprland.refreshWorkspaces()
     // For the space the bar takes on each display.
     Hyprland.refreshMonitors()
+    blurCheck.running = true
     opened = true
   }
   function close() {
@@ -135,6 +178,7 @@ Item {
       history: typeof info.focusHistoryID === "number" ? info.focusHistoryID : -1,
       minimized: minimized,
       fullscreen: info.fullscreen === 2,
+      maximized: info.fullscreen === 1,
       monitor: monitor ? monitor.name : "",
       at: info.at || [0, 0],
       size: size || [0, 0],

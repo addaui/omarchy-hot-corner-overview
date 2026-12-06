@@ -223,6 +223,15 @@ Rectangle {
         visible: root.advanced
         title: root.strings.t("section.look")
 
+        SettingSlider {
+          width: parent.width
+          label: root.strings.t("settings.stripGap")
+          display: root.strings.t("settings.px").arg(Commons.I18n.formatNumber(Math.round(liveValue)))
+          minimum: 0; maximum: 300; step: 5; integer: true
+          value: root.config.stripGap
+          onCommitted: function(value) { root.changed("stripGap", Math.round(value), true) }
+        }
+
         SettingSwitch {
           width: parent.width
           label: root.strings.t("settings.themeCorners")

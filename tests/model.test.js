@@ -4,13 +4,13 @@ const path = require("node:path")
 const { test } = require("node:test")
 
 const source = fs.readFileSync(path.join(__dirname, "..", "lib/OverviewModel.js"), "utf8").replace(".pragma library", "")
-const Model = new Function(source + "; return { settings, minimizedFrom, group, layout, neighbor, cornerScreens, entry, matches, previous, nextGroup, slot, targets }")()
+const Model = new Function(source + "; return { settings, dock, dockSpace, minimizedFrom, group, layout, neighbor, cornerScreens, entry, matches, previous, nextGroup, slot, targets }")()
 
 const metrics = { gap: 18, spacing: 56, footer: 52, minTile: 120, minGroup: 160, maxTile: 360 }
 const win = (appId, address, workspaceId = 1) => ({ appId, name: appId, icon: "", address, workspaceId, aspect: 1.6 })
 
 test("settings fall back on missing or bad values", () => {
-  const defaults = { monitor: "", corner: "top-left", delay: 120, size: 4, fullscreen: false, float: true, reducedMotion: false, action: "focus", cardSize: 0.42, radius: -1, strip: true, belowBar: true, hideWindows: false, blur: true, brightness: 0, dim: 0.35 }
+  const defaults = { monitor: "", corner: "top-left", delay: 120, size: 4, fullscreen: false, float: true, reducedMotion: false, action: "focus", cardSize: 0.42, radius: -1, strip: true, belowBar: true, hideWindows: false, blur: true, brightness: 0, dim: 0.35, stripGap: 40, hyprBlur: false }
   assert.deepStrictEqual(Model.settings("not json", "x"), defaults)
   assert.deepStrictEqual(Model.settings('{"plugins":[{"id":"x","corner":"middle","delay":"1"}]}', "x"), defaults)
   assert.strictEqual(Model.settings('{"plugins":[{"id":"x","corner":"bottom-right","delay":99999}]}', "x").delay, 2000)
@@ -27,7 +27,7 @@ test("a corner can name one display", () => {
 })
 
 test("saved settings read back the same", () => {
-  const config = { monitor: "DP-3", corner: "bottom-left", delay: 300, size: 8, fullscreen: true, float: false, reducedMotion: true, action: "maximize", cardSize: 0.5, radius: 20, strip: false, belowBar: false, hideWindows: true, blur: false, brightness: -0.2, dim: 0.1 }
+  const config = { monitor: "DP-3", corner: "bottom-left", delay: 300, size: 8, fullscreen: true, float: false, reducedMotion: true, action: "maximize", cardSize: 0.5, radius: 20, strip: false, belowBar: false, hideWindows: true, blur: false, brightness: -0.2, dim: 0.1, stripGap: 90, hyprBlur: true }
   const text = JSON.stringify({ plugins: [{ id: "x", ...Model.entry(config) }] })
   assert.deepStrictEqual(Model.settings(text, "x"), config)
 })
@@ -35,6 +35,31 @@ test("saved settings read back the same", () => {
 test("a saved blur strength reads as on or off", () => {
   const blur = value => Model.settings(JSON.stringify({ plugins: [{ id: "x", blur: value }] }), "x").blur
   assert.deepStrictEqual([blur(0.25), blur(0), blur(false), blur("1")], [true, false, false, true])
+})
+
+test("the dock is read from shell.json", () => {
+  const read = dock => Model.dock(JSON.stringify({ dock }))
+  assert.deepStrictEqual(Model.dock("not json"), { position: "bottom", visibility: "first-app" })
+  assert.deepStrictEqual(read({ position: "left", visibility: "Always" }), { position: "left", visibility: "always" })
+  assert.deepStrictEqual(read({ position: "middle", visibility: "soon" }), { position: "bottom", visibility: "first-app" })
+  assert.strictEqual(read({ autohide: true }).visibility, "hidden")
+})
+
+test("the dock takes room only while it is out", () => {
+  const space = (visibility, occupied, maximized, position = "bottom") => Model.dockSpace({ position, visibility }, occupied, maximized, 64)
+  assert.deepStrictEqual(space("first-app", false, false), [0, 0, 0, 64])
+  assert.deepStrictEqual(space("first-app", true, false), [0, 0, 0, 0])
+  assert.deepStrictEqual(space("always", true, false), [0, 0, 0, 64])
+  assert.deepStrictEqual(space("always", true, true), [0, 0, 0, 0])
+  assert.deepStrictEqual([space("hidden", false, false), space("off", false, false)], [[0, 0, 0, 0], [0, 0, 0, 0]])
+  assert.deepStrictEqual(space("always", false, false, "left"), [64, 0, 0, 0])
+})
+
+test("the strip gap and the blur consent are read and kept", () => {
+  const read = entry => Model.settings(JSON.stringify({ plugins: [Object.assign({ id: "x" }, entry)] }), "x")
+  assert.deepStrictEqual([read({ stripGap: 500 }).stripGap, read({ stripGap: -3 }).stripGap, read({ stripGap: "9" }).stripGap], [300, 0, 40])
+  assert.deepStrictEqual([read({ hyprBlur: true }).hyprBlur, read({ hyprBlur: "yes" }).hyprBlur], [true, false])
+  assert.deepStrictEqual([Model.entry(read({ stripGap: 12, hyprBlur: true })).stripGap, Model.entry(read({ hyprBlur: true })).hyprBlur], [12, true])
 })
 
 test("minimized origin is read from the tag", () => {

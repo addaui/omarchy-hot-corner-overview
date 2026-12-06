@@ -62,7 +62,16 @@ PanelWindow {
     return all.some(function(w) { return w.fullscreen && w.workspaceId === active })
   }
   readonly property bool beside: config.belowBar && !covered
-  readonly property var inset: beside && monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved || [0, 0, 0, 0]
+  readonly property var barSpace: beside && monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved || [0, 0, 0, 0]
+  // The dock, while it is out, is drawn over the overview and keeps nothing
+  // clear, so its room is kept here, as the bar's is.
+  readonly property int dockThickness: Style.spacing.xs + Math.round(36 * Style.fontScale) + Style.spacing.md * 2
+  readonly property var dockRoom: {
+    var active = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+    var here = all.filter(function(w) { return w.workspaceId === active })
+    return covered ? [0, 0, 0, 0] : Model.dockSpace(service.dock, here.length > 0, here.some(function(w) { return w.maximized }), dockThickness)
+  }
+  readonly property var inset: [0, 1, 2, 3].map(function(i) { return barSpace[i] + dockRoom[i] })
 
   readonly property real originX: screen ? screen.x : 0
   readonly property real originY: screen ? screen.y : 0
@@ -294,7 +303,7 @@ PanelWindow {
         anchors.fill: parent
         anchors.margins: Style.space(72)
         anchors.topMargin: Style.space(130)
-        anchors.bottomMargin: strip.shown ? strip.height + Style.space(56) : Style.space(72)
+        anchors.bottomMargin: strip.shown ? strip.height + Style.space(view.config.stripGap + 32) : Style.space(72)
         // The settings card takes a side of the screen while it is open.
         anchors.rightMargin: Style.space(72) + (view.showSettings && !Commons.I18n.rightToLeft ? view.panelWidth : 0)
         anchors.leftMargin: Style.space(72) + (view.showSettings && Commons.I18n.rightToLeft ? view.panelWidth : 0)
@@ -452,7 +461,7 @@ PanelWindow {
         id: strip
         view: view_
         shown: view.config.strip || !!view.service.dragged
-        anchors { bottom: parent.bottom; bottomMargin: Style.space(24); horizontalCenter: stage.horizontalCenter }
+        anchors { bottom: parent.bottom; bottomMargin: Style.space(view.config.stripGap); horizontalCenter: stage.horizontalCenter }
       }
 
       Button {
@@ -482,6 +491,60 @@ PanelWindow {
       }
     }
 
+    // Asked once, where it can be seen: the blur needs Hyprland's own blur on.
+    Rectangle {
+      id: ask
+      visible: view.focused && view.service.askBlur && !view.service.dragged
+      anchors.centerIn: parent
+      width: Math.min(parent.width - Style.space(48), Style.space(460))
+      height: askColumn.implicitHeight + Style.space(40)
+      radius: view.radius
+      color: Commons.Color.popups.background
+      border.width: 2
+      border.color: Commons.Color.accent
+
+      MouseArea { anchors.fill: parent }
+      Column {
+        id: askColumn
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Style.space(20) }
+        spacing: Style.space(10)
+
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          textFormat: Text.PlainText
+          text: view.strings.t("blur.title")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.heading
+          font.bold: true
+        }
+        Text {
+          width: parent.width
+          wrapMode: Text.WordWrap
+          textFormat: Text.PlainText
+          text: view.strings.t("blur.body")
+          color: Util.alpha(Commons.Color.popups.text, 0.75)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+        Row {
+          spacing: Style.space(10)
+          Button {
+            text: view.strings.t("blur.yes")
+            selected: true
+            bordered: true
+            onClicked: view.service.allowHyprBlur()
+          }
+          Button {
+            text: view.strings.t("blur.no")
+            bordered: true
+            onClicked: view.service.declineHyprBlur()
+          }
+        }
+      }
+    }
+
     // A carried workspace: its name by the pointer, and a frame around the
     // display that would take it.
     Item {
@@ -496,7 +559,7 @@ PanelWindow {
         anchors {
           fill: parent
           margins: Style.space(10)
-          topMargin: view.inset[1] + Style.space(10)
+          topMargin: view.barSpace[1] + Style.space(10)
         }
         visible: carrying.target
         radius: view.radius

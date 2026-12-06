@@ -33,7 +33,8 @@ app. Push into the corner again to put it away. An
 
 - **One live blur**, drawn by Hyprland from what is really on screen. Nothing is
   copied or captured for the background.
-- **Bar stays visible** and usable, over that same blur.
+- **Bar stays visible** and usable, over that same blur. The **dock** is kept
+  clear too, and the workspace strip sits above it.
 - **Hide windows** to blur only your wallpaper. Animated wallpapers keep moving.
 - **Follows your theme**, with adjustable brightness, tint, card size and corner
   rounding.
@@ -47,16 +48,24 @@ app. Push into the corner again to put it away. An
 
 Then push the pointer into the top left corner.
 
-### Turn Hyprland blur on
+### Hyprland blur
 
-Hyprland draws the blur, and Omarchy ships with it off. Without it the overview
-is only tinted, and **Hide windows** hides nothing. The Glassy windows, bar and
-dock toggles turn it on; so does this in `~/.config/hypr/looknfeel.lua`:
+Hyprland draws the blur, and Omarchy ships with it off. If it is off when you
+open the overview, the plugin asks once:
+
+> **Turn on Hyprland blur?** [Turn on] [No thanks]
+
+- **Turn on** switches it on, and the plugin sets it again whenever Hyprland
+  reloads its config. Turning **Blur** off in the settings later turns it off
+  again. It also blurs behind your own see-through windows.
+- **No thanks** turns the plugin's **Blur** setting off, so it does not ask
+  again; the overview is then just tinted.
+
+The Glassy windows, bar and dock toggles turn Hyprland blur on as well, and so
+does this in `~/.config/hypr/looknfeel.lua`. `size` and `passes` set how strong
+the blur is, here and everywhere else:
 
     hl.config({ decoration = { blur = { enabled = true, size = 4, passes = 2 } } })
-
-That also blurs behind your own see-through windows. `size` and `passes` set how
-strong the blur is, here and everywhere else.
 
 Update or remove it with:
 
@@ -99,8 +108,8 @@ Open them from the gear in the bottom right corner of the overview, or with
 - **Basic:** display, corner, what picking a window does, card size, bar,
   workspace strip, blur, hide windows (shown while blur is on), tint and reduced
   motion.
-- **Advanced:** trigger delay, hot area size, fullscreen apps, corner rounding,
-  brightness and floating motion.
+- **Advanced:** trigger delay, hot area size, fullscreen apps, space under the
+  workspace strip, corner rounding, brightness and floating motion.
 
 | Basic | Advanced |
 |---|---|
@@ -120,8 +129,10 @@ They are saved in this plugin's entry under `plugins` in
 | `radius`        | `-1`         | Corner rounding in pixels, 0 to 32; -1 follows the theme                |
 | `strip`         | `true`       | Whether the workspace strip is always shown (it still appears when you drag) |
 | `belowBar`      | `true`       | Leaves the bar visible, except over a fullscreen window                  |
+| `stripGap`      | `40`         | Pixels between the workspace strip and the screen edge, or the dock when one is out, 0 to 300 |
 | `blur`          | `true`       | Whether Hyprland blurs what is behind the overview                       |
 | `hideWindows`   | `false`      | With `blur`, shows the wallpaper alone rather than the windows on screen |
+| `hyprBlur`      | `false`      | Set when you agree to the plugin turning Hyprland blur on; turning `blur` off clears it |
 | `brightness`    | `0`          | Background brightness, -0.5 to 0.5                                      |
 | `dim`           | `0.35`       | Theme color tint over the background, 0 to 1                            |
 | `float`         | `true`       | Whether the cards drift gently                                          |
@@ -152,11 +163,14 @@ much the windows are changing.
 
 No network access. It reads the window list from Hyprland, draws previews on
 screen only, and writes nothing except its own settings entry in `shell.json`.
-It runs one command, `hyprctl eval`, for two things:
+It runs two commands: `hyprctl getoption`, to see whether Hyprland's blur is on,
+and `hyprctl eval`, to change Hyprland, for three things:
 
 - A Hyprland layer rule that blurs behind the overview, places it under the bar
   and stops the compositor fading it. It matches only the overview, lasts until
   Hyprland reloads (when it is set again), and edits no file.
+- Turning Hyprland blur on, only after you agree, and off again if you turn
+  **Blur** off.
 - Moving a workspace you drag to another display, followed by Omarchy's own
   step that renumbers workspaces per display.
 
@@ -167,6 +181,8 @@ It runs one command, `hyprctl eval`, for two things:
 - The workspace strip shows each display's own numbered workspaces; scratchpad
   and minimized windows appear as cards only.
 - The blur needs Hyprland blur on (see above), and its strength is Hyprland's.
+- A dock that is set to hide until the pointer reaches its edge is not
+  accounted for; the strip may sit behind it for a moment while it is out.
 - Tested with a dark theme on two NVIDIA-driven displays. Reports from light
   themes, single displays, other GPUs and display scaling are welcome.
 

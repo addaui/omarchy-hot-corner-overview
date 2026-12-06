@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "addaui.overview",
   "name": "Hot Corner Overview",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "addaui",
   "license": "MIT",
   "description": "Push the pointer into a screen corner to see every window on each display as live previews, grouped by app, with search and drag-and-drop for windows and workspaces",

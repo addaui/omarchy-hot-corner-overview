@@ -50,5 +50,10 @@
   "drop.workspace": "Move workspace %1 here",
   "settings.advanced": "Advanced",
   "section.look": "Look",
-  "settings.basic": "Basic"
+  "settings.basic": "Basic",
+  "settings.stripGap": "Space under the strip",
+  "blur.title": "Turn on Hyprland blur?",
+  "blur.body": "The overview blurs your desktop through Hyprland, and blur is off. Turned on, it also blurs behind see-through windows. Turning Blur off here later turns it off again.",
+  "blur.yes": "Turn on",
+  "blur.no": "No thanks"
 }
