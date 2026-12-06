@@ -129,28 +129,21 @@ They are saved in this plugin's entry under `plugins` in
 
 ## Resource use
 
-Measured on a Ryzen 5 5600X (12 threads) with an RTX 2080, two 1920×1080
-displays at 120 Hz and 9 open windows. Figures are the difference in the
-`omarchy-shell` process, averaged over two runs of 20 seconds each. CPU is
-given as a share of **one** core.
+Measured on 1.0.0 with default settings, on a Ryzen 5 5600X (12 threads) with an
+RTX 2080, two 1920×1080 displays at 120 Hz and 8 open windows, one of them
+animating. Figures are differences, averaged over two runs of 20 seconds each.
+CPU is given as a share of **one** core.
 
-| State                          | CPU          | Memory (RSS)    | GPU memory | Whole-GPU load and power |
-|--------------------------------|--------------|-----------------|------------|--------------------------|
-| Installed, overview closed     | about +1%    | +4 to +17 MB    | +10 MB     | no measurable change     |
-| Overview open, cards drifting  | about +35%   | +65 MB          | +170 MB    | +22 points, +15 W        |
-| Overview open, reduced motion  | about +31%   | +61 MB          | +170 MB    | +22 points, +15 W        |
+| State                          | Shell CPU    | Shell memory | GPU memory | Hyprland CPU | Whole-GPU load and power |
+|--------------------------------|--------------|--------------|------------|--------------|--------------------------|
+| Installed, overview closed     | no change    | +24 MB       | no change  | no change    | no change                |
+| Overview open, cards drifting  | about +43%   | +83 MB       | +106 MB    | +27%         | +27 points, +21 W        |
+| Overview open, reduced motion  | about +38%   | +85 MB       | +108 MB    | +27%         | +28 points, +22 W        |
 
 - "Closed" is compared with the shell without the plugin; "open" is compared with
-  "closed". The 1% at rest is within the noise between runs.
-- Hyprland itself also uses about 18% of a core more while the overview is open.
-- Most of the open cost is the **live window previews**, so turning off motion
-  saves little. It ends when you close the overview.
-- The overlay appears about 0.17 s after it is requested.
-- Memory crept up by about 19 MB over 100 quick open and close cycles. Restarting
-  the shell (`omarchy restart shell`) releases it.
-
-These were measured on 0.8.0. Since then Hyprland draws the blur and the strip
-miniatures are live, and neither has been measured.
+  "closed".
+- Most of the open cost is the **live previews and the live blur**, so turning
+  off motion saves little. It ends when you close the overview.
 
 Your numbers will differ with resolution, refresh rate, window count and how
 much the windows are changing.
